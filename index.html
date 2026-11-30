@@ -1254,17 +1254,33 @@ function updateConfirmBtn() {
 }
 
 /* 第三章：目錄跟著捲動標示目前條文 */
-let spy = null, inView = null;
+let spy = null, inView = null, spyRaf = 0;
+function computeInView() {
+  const root = document.getElementById('main');
+  const arts = [...document.querySelectorAll('[id^="art"]')];
+  if (!root || !arts.length) { inView = null; return updateInView(); }
+  const rr = root.getBoundingClientRect();
+  const line = rr.top + rr.height * 0.35;   // 參考線：視窗上方約三分之一
+  let cur = arts[0];
+  arts.forEach(el => { if (el.getBoundingClientRect().top <= line) cur = el; });
+  // 捲到底時，最後幾條可能永遠碰不到參考線：改選畫面中最後一條
+  if (root.scrollTop + root.clientHeight >= root.scrollHeight - 4) {
+    const vis = arts.filter(el => el.getBoundingClientRect().top < rr.bottom - 80);
+    if (vis.length) cur = vis[vis.length - 1];
+  }
+  inView = cur.id;
+  updateInView();
+}
 function setupScrollSpy() {
   if (spy) spy.disconnect();
   const root = document.getElementById('main');
-  spy = new IntersectionObserver(entries => {
-    const vis = [...document.querySelectorAll('[id^="art"]')]
-      .filter(el => { const r = el.getBoundingClientRect(), rr = root.getBoundingClientRect(); return r.bottom > rr.top + 80 && r.top < rr.bottom; });
-    inView = vis.length ? vis[0].id : null;
-    updateInView();
-  }, { root, threshold: [0, .25, .5, .75, 1] });
+  spy = new IntersectionObserver(() => computeInView(), { root, threshold: [0, .25, .5, .75, 1] });
   document.querySelectorAll('[id^="art"]').forEach(el => spy.observe(el));
+  if (!root.dataset.spy) {   // 捲動時也重算（IntersectionObserver 在捲到底時不一定觸發）
+    root.dataset.spy = '1';
+    root.addEventListener('scroll', () => { cancelAnimationFrame(spyRaf); spyRaf = requestAnimationFrame(computeInView); }, { passive: true });
+  }
+  computeInView();
 }
 function updateInView() {
   document.querySelectorAll('.toc .sub .item').forEach(b => b.classList.toggle('inview', b.dataset.scroll === inView));
